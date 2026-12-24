@@ -656,7 +656,7 @@
                 return out;
             }
 
-            function fetchWithTimeout(url, options, timeoutMs) {
+            function fetchTextWithTimeout(url, options, timeoutMs) {
                 var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
                 var opts = Object.assign({}, options || {});
                 if (controller) opts.signal = controller.signal;
@@ -666,8 +666,13 @@
                 }, timeoutMs);
 
                 return fetch(url, opts).then(function (resp) {
+                    if (!resp.ok) {
+                        throw new Error('HTTP ' + resp.status);
+                    }
+                    return resp.text();
+                }).then(function (text) {
                     clearTimeout(timer);
-                    return resp;
+                    return text;
                 }, function (err) {
                     clearTimeout(timer);
                     throw err;
@@ -800,21 +805,13 @@
                 var inboxUrl = RELAY_BASE + '/fd-in-' + encodeURIComponent(sid);
                 var ackUrl = RELAY_BASE + '/fd-ack-' + encodeURIComponent(sid) + '-' + encodeURIComponent(msgId);
 
-                fetchWithTimeout(inboxUrl, {
+                fetchTextWithTimeout(inboxUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain' },
                     body: payload
-                }, 12000).then(function (resp) {
-                    if (!resp.ok) {
-                        throw new Error('Could not reach TV.');
-                    }
+                }, 12000).then(function () {
                     setSending(true, 'Loading album on TV...');
-                    return fetchWithTimeout(ackUrl, { method: 'GET', cache: 'no-store' }, 20000);
-                }).then(function (ackResp) {
-                    if (!ackResp.ok) {
-                        throw new Error('TV did not confirm.');
-                    }
-                    return ackResp.text();
+                    return fetchTextWithTimeout(ackUrl, { method: 'GET', cache: 'no-store' }, 20000);
                 }).then(function (ackText) {
                     var ack = {};
                     try { ack = JSON.parse(ackText); } catch (err) { ack = {}; }
