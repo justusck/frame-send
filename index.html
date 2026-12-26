@@ -521,7 +521,7 @@
                             id="input-url"
                             type="url"
                             class="input input-with-action"
-                            placeholder="https://www.icloud.com/photos/..."
+                            placeholder="https://photos.icloud.com/shared/album/..."
                             autocomplete="off"
                             autocapitalize="none"
                             autocorrect="off"
@@ -592,6 +592,17 @@
                 return '';
             }
 
+            function normalizeTokenResult(token) {
+                if (!token) return null;
+                var isCloudKit = token.charAt(0) === '0';
+                return {
+                    token: token,
+                    url: isCloudKit
+                        ? 'https://www.icloud.com/photos/#/sc,' + token + '/'
+                        : 'https://www.icloud.com/sharedalbum/#' + token
+                };
+            }
+
             function parseICloudLink(raw) {
                 var text = String(raw || '').trim();
                 if (!text) return null;
@@ -612,12 +623,14 @@
                     };
                 }
 
-                var share = text.match(/share\.icloud\.com\/photos\/([A-Za-z0-9_-]{6,})/i);
+                var photosShared = text.match(/photos\.icloud\.com\/(?:shared\/(?:[a-z0-9_-]+\/)?|photos\/|album\/)([A-Za-z0-9_-]{8,})/i);
+                if (photosShared && photosShared[1]) {
+                    return normalizeTokenResult(photosShared[1]);
+                }
+
+                var share = text.match(/share\.icloud\.com\/(?:photos|shared\/[a-z0-9_-]+)\/([A-Za-z0-9_-]{6,})/i);
                 if (share && share[1]) {
-                    return {
-                        token: share[1],
-                        url: 'https://www.icloud.com/photos/#/sc,' + share[1] + '/'
-                    };
+                    return normalizeTokenResult(share[1]);
                 }
 
                 var legacy = text.match(/sharedalbum\/[^#\s]*#([A-Za-z0-9_-]{6,})/i);
@@ -630,10 +643,12 @@
 
                 var hashOnly = text.match(/icloud\.com\/[^\s#]*#([A-Za-z0-9_-]{8,})/i);
                 if (hashOnly && hashOnly[1]) {
-                    return {
-                        token: hashOnly[1],
-                        url: hashOnly[0].indexOf('http') === 0 ? hashOnly[0] : 'https://' + hashOnly[0]
-                    };
+                    return normalizeTokenResult(hashOnly[1]);
+                }
+
+                var pathOnly = text.match(/icloud\.com\/(?:shared\/)?(?:photos|albums?)\/([A-Za-z0-9_-]{12,})/i);
+                if (pathOnly && pathOnly[1]) {
+                    return normalizeTokenResult(pathOnly[1]);
                 }
 
                 return null;
